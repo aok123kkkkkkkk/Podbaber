@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคิวตัดผม</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for Thai Language (Prompt) -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        /* Focus ring for inputs */
+        input[type="date"]:focus, input[type="time"]:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen w-screen overflow-hidden flex flex-col items-center py-4 px-4 sm:py-6">
+    <!-- Main Content App -->
+    <div class="w-full max-w-5xl bg-white rounded-2xl shadow-lg h-full flex flex-col overflow-hidden">
+        
+        <!-- Header Section -->
+        <header class="bg-white border-b border-gray-100 p-5 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-5 shrink-0">
+            <div class="flex items-center gap-3 w-full md:w-auto">
+                <div class="w-2 h-8 bg-blue-500 rounded-full"></div>
+                <h1 class="text-2xl font-bold text-gray-800 tracking-wide">ระบบคิวตัดผม</h1>
+            </div>
+            
+            <div class="flex flex-wrap md:flex-nowrap items-end gap-3 w-full md:w-auto">
+                <!-- เลือกวันที่ -->
+                <div class="flex flex-col flex-1 md:flex-none">
+                    <label for="dateInput" class="text-sm text-gray-500 font-medium mb-1">เลือกวันที่</label>
+                    <input type="date" id="dateInput" class="border border-gray-300 rounded-xl px-4 py-2.5 text-base text-gray-700 bg-gray-50 w-full md:w-48 cursor-pointer focus:bg-white transition-colors">
+                </div>
+                
+                <!-- เลือกเวลา -->
+                <div class="flex flex-col flex-1 md:flex-none relative">
+                    <label for="timeInput" class="text-sm text-gray-500 font-medium mb-1">เวลา (พิมพ์ หรือเลือก)</label>
+                    <div class="relative flex items-center">
+                        <input type="text" id="timeInput" placeholder="09.00" inputmode="decimal" autocomplete="off" class="border border-gray-300 rounded-xl px-4 py-2.5 text-base text-gray-700 bg-gray-50 w-full md:w-40 cursor-text focus:bg-white transition-colors pr-12">
+                        
+                        <!-- ซ่อน input time ไว้ให้กดผ่านไอคอนสำหรับมือถือหรือคนที่อยากใช้ Picker -->
+                        <div class="absolute right-1.5 top-1/2 -translate-y-1/2 overflow-hidden h-9 w-9 flex items-center justify-center rounded-lg hover:bg-gray-200 cursor-pointer text-gray-500 transition-colors">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <input type="time" id="nativeTimePicker" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" onchange="document.getElementById('timeInput').value = this.value; this.value = '';">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ปุ่มเพิ่มคิว -->
+                <button onclick="addQueue()" class="bg-green-500 hover:bg-green-600 text-white font-medium text-base px-6 h-[46px] rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 w-full md:w-auto">
+                    <svg class="w-6 h-6 font-bold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+                    เพิ่มคิว
+                </button>
+            </div>
+        </header>
+
+        <!-- Date Header Display -->
+        <div class="px-6 pt-5 pb-3 shrink-0 flex items-center justify-between border-b border-gray-50 bg-slate-50/50">
+            <h2 id="displayDate" class="text-lg sm:text-xl font-semibold text-gray-700">คิวประจำวันที่ ...</h2>
+            <span id="queueCount" class="text-sm sm:text-base font-medium text-gray-500 bg-white border border-gray-200 shadow-sm px-4 py-1.5 rounded-full">0 คิว</span>
+        </div>
+
+        <!-- Queue Area -->
+        <main id="queueContainer" class="flex-1 p-5 sm:p-6 overflow-y-auto content-start bg-slate-50 relative">
+            <!-- Dynamic Content -->
+        </main>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        const STORAGE_KEY = 'barber_queue_records_v4';
+        const THAI_MONTHS = [
+            "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", 
+            "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+        ];
+
+        function getStore() {
+            const data = localStorage.getItem(STORAGE_KEY);
+            return data ? JSON.parse(data) : {};
+        }
+
+        function saveStore(store) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        }
+
+        function getSelectedDate() {
+            return document.getElementById('dateInput').value;
+        }
+
+        // Format to "วัน/เดือน/พ.ศ." as requested "26/03/2569" and also explicit text
+        function formatThaiDateDisplay(dateStr) {
+            if (!dateStr) return '';
+            const [year, month, day] = dateStr.split('-');
+            const thaiYear = parseInt(year) + 543;
+            // Formal format matching requirements
+            const dateNumStr = `${day}/${month}/${thaiYear}`;
+            const textFormatStr = `${parseInt(day)} ${THAI_MONTHS[parseInt(month) - 1]} พ.ศ. ${thaiYear}`;
+            return `${textFormatStr} (${dateNumStr})`;
+        }
+
+        function init() {
+            const dateInput = document.getElementById('dateInput');
+            const today = new Date();
+            // Local date mapping
+            const localDateStr = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+            
+            dateInput.value = localDateStr;
+            
+            dateInput.addEventListener('change', renderQueue);
+            renderQueue();
+        }
+
+        function formatTimeInput(inputTime) {
+            if (!inputTime) return null;
+            // เปลี่ยน . เป็น : และลบตัวอักษรที่ไม่เกี่ยวข้อง
+            let raw = inputTime.replace(/\./g, ':').replace(/[^\d:]/g, '');
+            
+            if (!raw) return null;
+
+            // ตรวจสอบถ้าป้อนมาแค่ตัวเลขเช่น 0900 หรือ 900
+            if (/^\d{3,4}$/.test(raw) && !raw.includes(':')) {
+                if (raw.length === 3) {
+                    raw = `0${raw.charAt(0)}:${raw.slice(1)}`; // 900 -> 09:00
+                } else {
+                    raw = `${raw.slice(0, 2)}:${raw.slice(2)}`; // 0900 -> 09:00
+                }
+            } else if (/^\d{1,2}$/.test(raw) && !raw.includes(':')) {
+                // ถ้าป้อนแค่ 9 หรือ 10 ให้ถือว่าเป็นชั่วโมง
+                raw = `${raw.padStart(2, '0')}:00`;
+            }
+
+            const parts = raw.split(':');
+            if (parts.length >= 2) {
+                let h = parseInt(parts[0], 10);
+                let m = parseInt(parts[1], 10);
+                
+                if (isNaN(h) || isNaN(m)) return null;
+                
+                if (h < 0) h = 0;
+                if (h > 23) h = 23;
+                if (m < 0) m = 0;
+                if (m > 59) m = 59;
+                
+                return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+            }
+            return null;
+        }
+
+        function addQueue() {
+            const dateVal = getSelectedDate();
+            const rawTimeVal = document.getElementById('timeInput').value;
+            const timeVal = formatTimeInput(rawTimeVal);
+
+            if (!dateVal) {
+                alert('กรุณาเลือกวันที่ก่อนครับ');
+                return;
+            }
+
+            if (!timeVal) {
+                alert('กรุณาพิมพ์เวลาให้ถูกต้องครับ (เช่น 09.00 หรือ 09:00)');
+                return;
+            }
+
+            const store = getStore();
+            if (!store[dateVal]) {
+                store[dateVal] = [];
+            }
+
+            if (store[dateVal].includes(timeVal)) {
+                alert('เวลานี้มีการจองคิวไว้แล้วครับ กรุณาเลือกเวลาอื่น');
+                return;
+            }
+
+            // Save and sort automatically 00:00 to 23:59
+            store[dateVal].push(timeVal);
+            store[dateVal].sort(); 
+            
+            saveStore(store);
+            renderQueue();
+            
+            // Reset Time Input but keep Date
+            document.getElementById('timeInput').value = '';
+        }
+
+        function deleteQueue(timeVal) {
+            if (confirm(`คุณต้องการลบคิวเวลา ${timeVal} น. ใช่หรือไม่?`)) {
+                const dateVal = getSelectedDate();
+                const store = getStore();
+                
+                if (store[dateVal]) {
+                    store[dateVal] = store[dateVal].filter(t => t !== timeVal);
+                    
+                    if(store[dateVal].length === 0) {
+                        delete store[dateVal];
+                    }
+                    saveStore(store);
+                    renderQueue();
+                }
+            }
+        }
+
+        function renderQueue() {
+            const dateVal = getSelectedDate();
+            const store = getStore();
+            const allItems = store[dateVal] || [];
+            
+            const container = document.getElementById('queueContainer');
+            const displayDate = document.getElementById('displayDate');
+            const queueCount = document.getElementById('queueCount');
+
+            displayDate.textContent = `วันที่: ${formatThaiDateDisplay(dateVal)}`;
+            queueCount.textContent = `จำนวน ${allItems.length} คิว`;
+
+            container.innerHTML = '';
+
+            // Empty State
+            if (allItems.length === 0) {
+                container.innerHTML = `
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-gray-300">
+                        <!-- ไอคอน + แบบจางๆ -->
+                        <svg class="w-24 h-24 mb-4 text-gray-300 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <p class="text-xl sm:text-2xl font-medium text-gray-400">ยังไม่มีคิวในวันนี้</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Grid for Queue Cards
+            const grid = document.createElement('div');
+            grid.className = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 md:gap-5 w-full';
+            
+            allItems.forEach((time, index) => {
+                const card = document.createElement('div');
+                card.className = "bg-white border-2 border-gray-100 hover:border-blue-200 rounded-2xl p-4 md:p-5 shadow-sm flex flex-col justify-between transition-all relative overflow-hidden group";
+                
+                // Color accent bar on the left
+                const accent = document.createElement('div');
+                accent.className = "absolute left-0 top-0 bottom-0 w-[5px] bg-blue-400 rounded-l-2xl";
+                card.appendChild(accent);
+
+                card.innerHTML += `
+                    <div class="flex items-start justify-between mb-4 pl-2">
+                        <div class="flex flex-col">
+                            <span class="text-xs sm:text-sm font-semibold text-gray-400 mb-0.5">คิวลำดับที่ ${index + 1}</span>
+                            <span class="text-2xl sm:text-3xl font-bold text-gray-800 tracking-tight">
+                                ${time} <span class="text-base font-medium text-gray-500">น.</span>
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <!-- Design for Delete Button (Soft Red, White Trash Icon, Text ลบ) -->
+                    <button onclick="deleteQueue('${time}')" 
+                            class="w-full bg-[#f87171] hover:bg-[#ef4444] text-white shadow-sm py-2.5 rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2 font-semibold text-sm sm:text-base border border-red-400 hover:border-red-500"
+                            title="ลบคิวนี้">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                        ลบ
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+
+            container.appendChild(grid);
+        }
+
+        // Initialize when DOM is ready
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
